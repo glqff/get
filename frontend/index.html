@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GET · 智能问数</title>
+    <script>
+      // 首屏前就应用主题，避免闪烁（与 src/stores/ui.ts 的存储键保持一致）
+      try {
+        var p = JSON.parse(localStorage.getItem('get.prefs') || '{}');
+        var d = document.documentElement;
+        var t = p.theme || 'system';
+        if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        d.setAttribute('data-theme', t);
+        d.setAttribute('data-preset', p.preset || 'deep-white');
+        d.setAttribute('data-layout', p.layout || 'side');
+        d.setAttribute('data-nav', p.nav || 'color');
+        d.setAttribute('data-size', p.size || 'default');
+        d.setAttribute('data-font', p.font || 'auto');
+        d.setAttribute('data-radius', p.radius || 'default');
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      // 兜底：页面脚本没能启动（比如刚重新部署、浏览器还拿着旧缓存）时，10 秒后给出提示，而不是一直白屏。
+      // 应用一挂载就会替换掉 #app 里的内容，正常情况下看不到这段提示。
+      setTimeout(function () {
+        var app = document.getElementById('app');
+        if (!app || app.children.length) return;
+        app.innerHTML =
+          '<div style="max-width:420px;margin:18vh auto 0;padding:24px;text-align:center;font:14px/1.7 -apple-system,BlinkMacSystemFont,\'PingFang SC\',sans-serif;color:#444">' +
+          '<div style="font-size:16px;font-weight:600;margin-bottom:6px">页面没有加载出来</div>' +
+          '<div>可能是平台刚更新过，浏览器还在用旧的缓存。请按 <b>⌥⌘R</b>（Windows 按 <b>Ctrl+F5</b>）强制刷新。</div>' +
+          '<button onclick="location.reload()" style="margin-top:14px;padding:6px 16px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer">刷新</button></div>';
+      }, 10000);
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

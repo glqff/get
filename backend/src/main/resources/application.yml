@@ -1,0 +1,77 @@
+server:
+  port: 8680
+
+spring:
+  application:
+    name: get-backend
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/get_ai?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 12
+      minimum-idle: 2
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 120MB
+  jackson:
+    time-zone: ${GET_TIMEZONE:Asia/Shanghai}
+    date-format: yyyy-MM-dd HH:mm:ss
+    default-property-inclusion: always
+  mvc:
+    async:
+      request-timeout: -1
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+get:
+  # data 根目录：Skill、上传文件、CSV 产物、记忆文档、向量模型都按类型放在这里（与执行器共享）
+  data-dir: ${GET_DATA_DIR:../data}
+  executor-url: ${GET_EXECUTOR_URL:http://127.0.0.1:8690}
+  # 执行器回调后端的地址
+  backend-url: ${GET_BACKEND_URL:http://127.0.0.1:8680}
+  # 前端对外地址，用于消息通道里的回链
+  public-url: ${GET_PUBLIC_URL:http://localhost:5673}
+  # 用于签发登录 token、加密密钥，生产环境务必修改
+  secret: ${GET_SECRET:get-dev-secret-change-me-0123456789}
+  # 后端与执行器互调时使用
+  internal-token: ${GET_INTERNAL_TOKEN:get-internal-dev-token}
+  # 平台时区：决定「今天」「最近 N 天」怎么算，以及界面上显示的时间
+  timezone: ${GET_TIMEZONE:Asia/Shanghai}
+  # 首个空间创建时的默认配置（均可为空；之后都在界面里维护）
+  seed:
+    llm-base-url: ${GET_LLM_BASE_URL:}
+    llm-api-key: ${GET_LLM_API_KEY:}
+    llm-model: ${GET_LLM_MODEL:claude-opus-5-5}
+    llm-api-type: ${GET_LLM_API_TYPE:anthropic}
+    feishu-app-id: ${FEISHU_APP_ID:}
+    feishu-app-secret: ${FEISHU_APP_SECRET:}
+    feishu-chat-id: ${FEISHU_DEFAULT_CHAT_ID:}
+    ds-type: ${GET_SEED_DS_TYPE:doris}
+    ds-name: ${GET_SEED_DS_NAME:}
+    ds-host: ${GET_SEED_DS_HOST:}
+    ds-port: ${GET_SEED_DS_PORT:9030}
+    ds-user: ${GET_SEED_DS_USER:root}
+    ds-password: ${GET_SEED_DS_PASSWORD:}
+    ds-database: ${GET_SEED_DS_DATABASE:}
+    # 初始管理员（可选）：库里还没有用户时创建；不配置则第一个注册的用户成为系统管理员
+    admin-username: ${GET_ADMIN_USERNAME:}
+    admin-password: ${GET_ADMIN_PASSWORD:}
+    admin-email: ${GET_ADMIN_EMAIL:}
+    admin-name: ${GET_ADMIN_NAME:管理员}
+
+logging:
+  level:
+    com.get: info

@@ -1,0 +1,107 @@
+# 服务器部署：用独立 Milvus（etcd + MinIO + standalone）替换本机的 Milvus Lite。
+# 服务定义取自 Milvus 官方 v3.0.x 的 standalone docker-compose（deployments/docker/standalone），
+# 只去掉了对宿主机发布的 MinIO 端口，并把 Milvus 端口改为仅本机可见。
+#
+# 启动：docker compose --env-file .env -f deploy/compose.yml -f deploy/compose.milvus.yml up -d --build
+# 切换后需要重建向量索引：指标管理「重建索引」、数据源「同步表结构」、每个记忆库详情页右上角的「重建索引」（整库）。
+# 资源：Milvus standalone 建议至少 4 核 8G 内存。
+
+x-milvus-image: &milvus-image milvusdb/milvus:${MILVUS_VERSION:-v3.0.6}
+
+services:
+  executor:
+    environment:
+      GET_MILVUS_URI: http://milvus:19530
+    depends_on:
+      milvus:
+        condition: service_healthy
+
+  # 一次性任务：把数据卷的属主改成 milvus 用户
+  milvus-volume-init:
+    image: *milvus-image
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        uid="$$(id -u milvus)"
+        gid="$$(id -g milvus)"
+        marker="/var/lib/milvus/.milvus-volume-owner-$${uid}-$${gid}"
+        if [ ! -e "$${marker}" ]; then
+          echo "Preparing /var/lib/milvus for $${uid}:$${gid}"
+          chown -R "$${uid}:$${gid}" /var/lib/milvus
+          touch "$${marker}"
+          chown "$${uid}:$${gid}" "$${marker}"
+        fi
+    volumes:
+      - get-milvus:/var/lib/milvus
+
+  milvus-etcd:
+    image: quay.io/coreos/etcd:v3.5.25
+    restart: unless-stopped
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - get-milvus-etcd:/etcd
+    command: etcd -advertise-client-urls=http://milvus-etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  milvus-minio:
+    image: milvusdb/minio:RELEASE.2024-12-18T13-15-44Z
+    restart: unless-stopped
+    environment:
+      MINIO_ACCESS_KEY: ${MILVUS_MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MILVUS_MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - get-milvus-minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  milvus:
+    image: *milvus-image
+    restart: unless-stopped
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      MINIO_REGION: us-east-1
+      ETCD_ENDPOINTS: milvus-etcd:2379
+      MINIO_ADDRESS: milvus-minio:9000
+      MINIO_ACCESS_KEY_ID: ${MILVUS_MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_ACCESS_KEY: ${MILVUS_MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - get-milvus:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    ports:
+      - "127.0.0.1:19530:19530"
+    depends_on:
+      milvus-volume-init:
+        condition: service_completed_successfully
+      milvus-etcd:
+        condition: service_started
+      milvus-minio:
+        condition: service_started
+
+volumes:
+  get-milvus:
+  get-milvus-etcd:
+  get-milvus-minio:

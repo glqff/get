@@ -1,0 +1,31 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.27
+pydantic>=2.6
+# 模型调用：Claude 走官方 SDK（支持自定义 base_url 的 Anthropic 协议网关）
+anthropic>=1.0
+# 向量库：独立 Milvus（http://host:19530）或 Milvus Lite（本地文件）共用同一套 MilvusClient 接口
+pymilvus>=2.5
+milvus-lite>=2.4
+# 本地 BGE 向量模型（ONNX，无需 PyTorch）
+fastembed>=0.5
+numpy
+jieba>=0.42.1
+# SQL 解析 / 校验 / 改写（数据过滤 Harness）
+sqlglot>=25
+# MCP 客户端 + 内置 SQL MCP Server
+mcp>=1.9
+# 内置 SQL MCP Server 的数据源驱动：Doris / StarRocks / MySQL（MySQL 协议）、ClickHouse、Hive
+pymysql>=1.1
+cryptography>=42
+clickhouse-connect>=0.7
+pyhive>=0.7
+thrift>=0.16
+thrift_sasl>=0.4.3
+pure-sasl>=0.6.2
+# Excel 转 Markdown
+openpyxl>=3.1
+xlrd>=2.0.1
+# 飞书 WebSocket 长连接
+lark-oapi>=1.3.0
+# 推送卡片的图表图片（matplotlib）与中文字体在 deploy/Dockerfile 的执行器阶段单独安装，不在这里，免得改动时重下前面的依赖

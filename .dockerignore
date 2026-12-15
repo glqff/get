@@ -1,0 +1,13 @@
+.git
+.claude
+**/node_modules
+**/dist
+**/target
+**/.venv
+**/__pycache__
+**/*.pyc
+.logs
+data
+deploy/volumes
+.env
+.DS_Store

@@ -1,0 +1,11 @@
+dwm_cs_ticket_detail_di|priority_name:工单等级,ticket_status_name:工单状态,level1_type_name:工单一级类型,level2_type_name:工单二级类型,level3_type_name:工单三级类型,level1_category_name:一级类目,order_id:订单号（跨表关联）,buyer_id:买家id（跨表关联）|ticket_title:工单标题模糊搜索
+dwm_trade_order_detail_di|sub_order_status_name:子订单状态,biz_channel_name:业务渠道,level1_category_name:一级类目,brand_name:品牌,buyer_id:买家id（跨表关联）,spu_id:商品id（跨表关联）|spu_name:商品名称模糊搜索
+dwm_trade_refund_detail_di|order_id:订单号（跨表关联）,sub_order_id:子订单号（跨表关联）,buyer_id:买家id（跨表关联）,refund_status_name:退款状态,refund_type_name:退款类型,refund_reason:退款原因,level1_category_name:一级类目,responsible_party_name:责任方|spu_name:商品名称模糊搜索
+dwm_cs_repay_detail_df|order_id:订单号（跨表关联）,ticket_id:工单号（跨表关联）,repay_status_name:赔付状态,pay_status_name:打款状态,level1_reason_name:一级赔付原因|
+dwm_coupon_detail_di|user_id:用户id（跨表关联）,template_id:券模板id,activity_id:活动id,discount_way_name:优惠方式,found_type_name:出资方类型|template_title:券模板标题模糊搜索
+dwm_goods_detail_df|spu_status_name:商品状态,level1_category_name:一级类目,brand_name:品牌,source_type_name:商品来源|spu_name:商品名称模糊搜索
+dwm_scm_detail_di|seller_id:卖家id（跨表关联）,merchant_id:商家id（跨表关联）,spu_id:商品id（跨表关联）,inbound_status_name:入库状态,check_status_name:质检状态,sorting_status_name:分拣状态,level1_category_name:一级类目,brand_name:品牌|
+dim_merchant_df|user_id:用户id（跨表关联）,merchant_type_name:商家类型,merchant_apply_status_name:入驻状态,brand_type_name:品牌类型,company_province:公司所在省|company_name:公司名称模糊搜索
+ads_merchant_profile|merchant_id:商家id（跨表关联）,user_id:用户id（跨表关联）,merchant_type_name:商家类型,brand_type_name:品牌类型|
+dwd_merchant_appeal_detail_df|spu_id:商品id（跨表关联）,appeal_status_name:申诉状态,apply_type_name:申诉类型,level1_category_name:一级类目|
+dwd_merchant_deposit_recharge_df|user_id:用户id（跨表关联）|

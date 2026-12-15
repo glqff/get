@@ -1,0 +1,133 @@
+/*
+ * 报表一键美化的样式方案：只作用于报表页（.report-page.rs-card / .rs-business / .rs-compact），不影响平台其他页面。
+ *   - card     主题卡片：跟随界面主色，主色封面，卡片带阴影，小标题和指标卡加主色条；
+ *   - business 商务简报：深蓝封面、细边框、小标题加下划线；
+ *   - compact  紧凑看板：不加封面，间距和高度更紧凑。
+ * 颜色约束：
+ *   - 封面色块上只放大字标题（≥24px 粗体，界面主色上的白字保证 ≥3:1），说明和信息放在下面的浅色条上；
+ *   - --viz-single 只给单系列折线 / 柱状图用；多系列、饼图仍用经过色盲校验的固定分类色（--viz-1…8），顺序不变；
+ *   - 不用渐变，纯色块。
+ */
+
+/* ---------------- 每套方案的变量 ---------------- */
+.report-page.rs-card,
+.report-page.rs-compact {
+  --rs-accent: var(--primary);
+  --rs-accent-text: var(--primary-text);
+  --rs-accent-soft: var(--primary-soft);
+  --rs-cover-bg: var(--primary);
+  --rs-cover-text: var(--on-primary);
+  --viz-single: var(--primary);
+}
+.report-page.rs-business {
+  --rs-accent: #1f4e8c;
+  --rs-accent-text: #1f4e8c;
+  --rs-accent-soft: #edf2f9;
+  --rs-cover-bg: #17365d;
+  --rs-cover-text: #ffffff;
+  --viz-single: #1f4e8c;
+}
+[data-theme="dark"] .report-page.rs-business {
+  --rs-accent: #7aa7e0;
+  --rs-accent-text: #9cc0ee;
+  --rs-accent-soft: #1a2433;
+  --rs-cover-bg: #1b3050;
+  --rs-cover-text: #ffffff;
+  --viz-single: #7aa7e0;
+}
+.report-page.rs-pretty {
+  --rs-gap: 16px;
+  --rs-radius: 14px;
+  --rs-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.07);
+}
+[data-theme="dark"] .report-page.rs-pretty { --rs-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.35); }
+.report-page.rs-business { --rs-radius: 6px; --rs-shadow: none; }
+.report-page.rs-compact { --rs-gap: 10px; --rs-radius: 10px; }
+
+/* ---------------- 封面 ---------------- */
+.rs-cover {
+  margin-bottom: var(--rs-gap, 16px);
+  border-radius: var(--rs-radius, 14px);
+  overflow: hidden;
+  background: var(--bg-elev);
+  box-shadow: var(--rs-shadow);
+  border: 1px solid var(--border);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.report-page.rs-pretty:not(.rs-business) .rs-cover { border-color: transparent; }
+[data-theme="dark"] .report-page.rs-pretty .rs-cover { border-color: var(--border); }
+.rs-cover-band { background: var(--rs-cover-bg); color: var(--rs-cover-text); padding: 30px 28px 26px; }
+.rs-cover-title { margin: 0; font-size: calc(var(--fs) + 14px); font-weight: 750; line-height: 1.3; letter-spacing: -0.01em; color: inherit; overflow-wrap: anywhere; }
+.rs-business .rs-cover-band { border-bottom: 4px solid var(--rs-accent); }
+.rs-cover-foot { display: flex; flex-direction: column; gap: 10px; padding: 14px 28px 16px; }
+.rs-cover-desc { margin: 0; color: var(--text-2); line-height: 1.65; max-width: 860px; }
+.rs-cover-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rs-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+  background: var(--bg-muted); color: var(--text-2); font-size: calc(var(--fs) - 1.5px); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.rs-chip svg { width: 13px; height: 13px; color: var(--text-3); }
+
+/* ---------------- 栅格与卡片 ---------------- */
+.report-page.rs-pretty .rp-grid { gap: var(--rs-gap); }
+.report-page.rs-pretty .rp-item:not(.plain):not(.editing) {
+  border-color: transparent;
+  border-radius: var(--rs-radius);
+  box-shadow: var(--rs-shadow);
+  padding: 16px 18px;
+}
+[data-theme="dark"] .report-page.rs-pretty .rp-item:not(.plain):not(.editing) { border-color: var(--border); }
+.report-page.rs-business .rp-item:not(.plain):not(.editing) { border-color: var(--border); box-shadow: none; }
+.report-page.rs-compact .rp-item:not(.plain):not(.editing) { padding: 10px 12px 12px; }
+.report-page.rs-pretty .rp-item-title { font-size: calc(var(--fs) + 1.5px); font-weight: 650; letter-spacing: -0.005em; }
+.report-page.rs-compact .rp-item-title { font-size: calc(var(--fs) + 0.5px); }
+.report-page.rs-pretty .rp-item-range { padding: 1px 9px; border-radius: 999px; background: var(--bg-muted); }
+/* 查看时收起编辑用的小标签；图表类型切换在悬停 / 键盘聚焦时才出现，浮在卡片右上角 */
+.report-page.rs-pretty:not(.building) .rp-item-head .tag { display: none; }
+.report-page.rs-pretty:not(.building) .rp-item .chart-head {
+  position: absolute; top: 12px; right: 14px; z-index: 2; margin: 0; min-height: 0;
+  opacity: 0; transition: opacity 0.15s; pointer-events: none;
+}
+.report-page.rs-pretty:not(.building) .rp-item:hover .chart-head,
+.report-page.rs-pretty:not(.building) .rp-item:focus-within .chart-head { opacity: 1; pointer-events: auto; }
+.report-page.rs-pretty:not(.building) .rp-item .chart-head .segmented { background: var(--bg-elev); box-shadow: var(--shadow-md); }
+
+/* ---------------- 小标题（文本组件里的 Markdown 标题） ---------------- */
+.report-page.rs-pretty .rp-item.plain .w-text .md :is(h1, h2, h3) {
+  display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; font-size: calc(var(--fs) + 5px); font-weight: 700; letter-spacing: -0.01em;
+}
+.report-page.rs-pretty .rp-item.plain .w-text .md :is(h1, h2, h3):first-child { margin-top: 4px; }
+.report-page.rs-card .rp-item.plain .w-text .md :is(h1, h2, h3)::before,
+.report-page.rs-compact .rp-item.plain .w-text .md :is(h1, h2, h3)::before {
+  content: ""; width: 5px; height: 1.05em; border-radius: 3px; background: var(--rs-accent); flex-shrink: 0;
+}
+.report-page.rs-business .rp-item.plain .w-text .md :is(h1, h2, h3) { padding-bottom: 8px; border-bottom: 2px solid var(--rs-accent); color: var(--rs-accent-text); }
+.report-page.rs-compact .rp-item.plain .w-text .md :is(h1, h2, h3) { font-size: calc(var(--fs) + 2px); margin: 4px 0; }
+.report-page.rs-pretty .rp-item.plain .w-text .md p { color: var(--text-3); margin: 4px 0; }
+
+/* ---------------- 指标卡 ---------------- */
+.report-page.rs-pretty .rp-item.plain .kpis.flat { gap: var(--rs-gap); }
+.report-page.rs-pretty .rp-item.plain .kpis.flat .kpi {
+  background: var(--bg-elev); border-radius: var(--rs-radius); box-shadow: var(--rs-shadow);
+  border: 1px solid transparent; border-top: 3px solid var(--rs-accent); padding: 14px 16px 12px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+[data-theme="dark"] .report-page.rs-pretty .rp-item.plain .kpis.flat .kpi { border-color: var(--border); border-top-color: var(--rs-accent); }
+.report-page.rs-business .rp-item.plain .kpis.flat .kpi { border: 1px solid var(--border); border-left: 4px solid var(--rs-accent); box-shadow: none; }
+.report-page.rs-pretty .rp-item.plain .kpis.flat .kpi-value { font-size: calc(var(--fs) + 12px); }
+.report-page.rs-compact .rp-item.plain .kpis.flat .kpi { padding: 10px 12px; }
+.report-page.rs-compact .rp-item.plain .kpis.flat .kpi-value { font-size: calc(var(--fs) + 7px); }
+
+/* ---------------- AI 总结 ---------------- */
+.report-page.rs-pretty .rp-summary { border-color: transparent; border-radius: var(--rs-radius); box-shadow: var(--rs-shadow); overflow: hidden; margin-bottom: var(--rs-gap); }
+[data-theme="dark"] .report-page.rs-pretty .rp-summary { border-color: var(--border); }
+.report-page.rs-business .rp-summary { border-color: var(--border); box-shadow: none; }
+.report-page.rs-pretty .rp-summary .card-head { background: var(--rs-accent-soft); border-bottom-color: transparent; color: var(--rs-accent-text); }
+.report-page.rs-pretty .rp-summary .card-head .sum-ico { color: var(--rs-accent-text); }
+.report-page.rs-pretty .rp-summary .card-body { padding: 16px 20px; }
+
+@media print {
+  .report-page.rs-pretty .rp-item:not(.plain) { box-shadow: none !important; border-color: var(--border) !important; }
+  .rs-cover { box-shadow: none !important; border-color: var(--border) !important; }
+}

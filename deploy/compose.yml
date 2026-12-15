@@ -1,0 +1,194 @@
+# GET 智能问数平台 —— 轻量部署（5 个容器）
+#   frontend (Nginx :5673) → backend (Spring Boot :8680) → executor (Python :8690) → 你的数据源（MCP）
+#                                   └→ mysql (get_ai)              ├→ Milvus Lite（data/milvus，本地文件）
+#                                                                  └→ cli-sandbox（自定义 CLI 的隔离运行环境）
+#
+# 启动：docker compose --env-file .env -f deploy/compose.yml up -d --build
+# 服务器上改用独立 Milvus：再叠加 -f deploy/compose.milvus.yml
+name: get
+
+x-build: &build
+  context: ..
+  dockerfile: deploy/Dockerfile
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      # 低内存配置：本机还要跑数据库和模型网关以外的其他容器时够用；数据量大了再调高
+      - --innodb-buffer-pool-size=${GET_MYSQL_BUFFER:-96M}
+      - --performance-schema=OFF
+      - --max-connections=80
+      - --skip-log-bin
+    environment:
+      MYSQL_ROOT_PASSWORD: ${GET_DB_PASSWORD:?请先在 .env 中设置 GET_DB_PASSWORD}
+      MYSQL_DATABASE: get_ai
+      TZ: ${GET_TIMEZONE:-Asia/Shanghai}
+    volumes:
+      - get-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  executor:
+    build: &executor-build
+      <<: *build
+      target: executor
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        HF_ENDPOINT: ${HF_ENDPOINT:-https://huggingface.co}
+    image: get-executor:local
+    restart: unless-stopped
+    environment:
+      GET_DATA_DIR: /data
+      GET_EXPORT_ROOT: /data/files
+      GET_BACKEND_URL: http://backend:8680
+      GET_INTERNAL_TOKEN: ${GET_INTERNAL_TOKEN:?请先在 .env 中设置 GET_INTERNAL_TOKEN}
+      # 留空 = Milvus Lite（/data/milvus/get.db）；独立 Milvus 填 http://milvus:19530
+      GET_MILVUS_URI: ${GET_MILVUS_URI:-}
+      GET_MILVUS_TOKEN: ${GET_MILVUS_TOKEN:-}
+      GET_EMBEDDING_PROVIDER: ${GET_EMBEDDING_PROVIDER:-bge}
+      GET_EMBEDDING_BASE_URL: ${GET_EMBEDDING_BASE_URL:-}
+      GET_EMBEDDING_API_KEY: ${GET_EMBEDDING_API_KEY:-}
+      # 向量模型名、维度、向量库集合名。默认值要和 executor/app/config.py 保持一致；
+      # 模型或维度一改，集合名也要换一个新的（旧集合的维度已经定死），再把索引全部重建
+      GET_EMBEDDING_MODEL: ${GET_EMBEDDING_MODEL:-BAAI/bge-small-zh-v1.5}
+      GET_EMBEDDING_DIM: ${GET_EMBEDDING_DIM:-512}
+      GET_MILVUS_COLLECTION: ${GET_MILVUS_COLLECTION:-get_knowledge}
+      # 自定义 CLI（在线写的脚本 / 上传的程序文件 / 镜像里已有的程序）在 cli-sandbox 容器里运行；
+      # off = 关掉自定义 CLI，只留预置的飞书 CLI
+      GET_CLI_CUSTOM: ${GET_CLI_CUSTOM:-on}
+      # 写了程序名（逗号分隔）时，「镜像里已有的程序」只能从这几个里选；留空不限（在线脚本和上传的程序不受它限制）
+      GET_CLI_ALLOW: ${GET_CLI_ALLOW:-}
+      GET_CLI_SANDBOX_SOCK: /cli-sandbox/run/cli.sock
+      TZ: ${GET_TIMEZONE:-Asia/Shanghai}
+    volumes:
+      # 后端与执行器必须把 data 挂到同一个路径：CSV 产物、上传文件按绝对路径互相引用
+      - ../data:/data
+      # 和 cli-sandbox 共用：执行器经这里的 Unix 套接字把自定义 CLI 的命令交给沙箱
+      - get-cli-sandbox:/cli-sandbox
+    extra_hosts:
+      # 数据源跑在宿主机（或宿主机上其他容器发布的端口）时，主机名填 host.docker.internal
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8690/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # 自定义 CLI 的沙箱：用户写的脚本、上传的程序在这里运行（镜像和执行器相同，只是启动命令不同）。
+  # 不挂 data 目录、没有平台密钥、不和后端 / 数据库 / 执行器同网，只通过共享卷里的 Unix 套接字接收执行器的请求；
+  # 每个工具用自己的系统用户运行，进程数、内存、CPU 都有上限。
+  cli-sandbox:
+    build: *executor-build
+    image: get-executor:local
+    command: ["python", "-m", "app.cli_sandbox"]
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: ${GET_TIMEZONE:-Asia/Shanghai}
+      # 同时最多运行几条命令；单个进程的虚拟内存上限（MB）
+      GET_CLI_SANDBOX_PARALLEL: ${GET_CLI_SANDBOX_PARALLEL:-4}
+      GET_CLI_SANDBOX_PROC_MEM_MB: ${GET_CLI_SANDBOX_PROC_MEM_MB:-2048}
+    volumes:
+      - get-cli-sandbox:/sandbox
+    networks:
+      - cli
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    # 整个沙箱的内存和 CPU 上限：自定义 CLI 再怎么跑也挤不到平台的其他服务
+    mem_limit: ${GET_CLI_SANDBOX_MEM:-512m}
+    cpus: ${GET_CLI_SANDBOX_CPUS:-1}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--unix-socket", "/sandbox/run/cli.sock", "http://sandbox/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  backend:
+    build:
+      <<: *build
+      target: backend
+    image: get-backend:local
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/get_ai?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=${GET_TIMEZONE:-Asia/Shanghai}&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${GET_DB_PASSWORD}
+      GET_DATA_DIR: /data
+      GET_EXECUTOR_URL: http://executor:8690
+      GET_BACKEND_URL: http://backend:8680
+      GET_PUBLIC_URL: ${GET_PUBLIC_URL:-http://localhost:5673}
+      GET_SECRET: ${GET_SECRET:?请先在 .env 中设置 GET_SECRET}
+      GET_INTERNAL_TOKEN: ${GET_INTERNAL_TOKEN}
+      GET_JAVA_OPTS: ${GET_JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseSerialGC}
+      GET_TIMEZONE: ${GET_TIMEZONE:-Asia/Shanghai}
+      # —— 以下只在「第一个空间」创建时读取一次，之后都在界面里维护 ——
+      GET_LLM_BASE_URL: ${GET_LLM_BASE_URL:-}
+      GET_LLM_API_KEY: ${GET_LLM_API_KEY:-}
+      GET_LLM_MODEL: ${GET_LLM_MODEL:-claude-opus-5-5}
+      GET_LLM_API_TYPE: ${GET_LLM_API_TYPE:-anthropic}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      FEISHU_DEFAULT_CHAT_ID: ${FEISHU_DEFAULT_CHAT_ID:-}
+      GET_SEED_DS_TYPE: ${GET_SEED_DS_TYPE:-doris}
+      GET_SEED_DS_NAME: ${GET_SEED_DS_NAME:-}
+      GET_SEED_DS_HOST: ${GET_SEED_DS_HOST:-}
+      GET_SEED_DS_PORT: ${GET_SEED_DS_PORT:-9030}
+      GET_SEED_DS_USER: ${GET_SEED_DS_USER:-root}
+      GET_SEED_DS_PASSWORD: ${GET_SEED_DS_PASSWORD:-}
+      GET_SEED_DS_DATABASE: ${GET_SEED_DS_DATABASE:-}
+      GET_ADMIN_USERNAME: ${GET_ADMIN_USERNAME:-}
+      GET_ADMIN_PASSWORD: ${GET_ADMIN_PASSWORD:-}
+      GET_ADMIN_EMAIL: ${GET_ADMIN_EMAIL:-}
+      GET_ADMIN_NAME: ${GET_ADMIN_NAME:-管理员}
+      TZ: ${GET_TIMEZONE:-Asia/Shanghai}
+    volumes:
+      - ../data:/data
+    extra_hosts:
+      # JDBC 数据源由后端直接连接：库在宿主机上时，主机名填 host.docker.internal
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      executor:
+        condition: service_healthy
+
+  frontend:
+    build:
+      <<: *build
+      target: frontend
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    image: get-frontend:local
+    restart: unless-stopped
+    ports:
+      # 默认只监听本机；服务器上对外提供服务时把 GET_BIND 设为 0.0.0.0（建议前面再加 HTTPS 网关）
+      - "${GET_BIND:-127.0.0.1}:${GET_PORT:-5673}:80"
+    depends_on:
+      - backend
+
+volumes:
+  get-mysql:
+  # CLI 沙箱的工作区：每个自定义 CLI 的家目录、程序文件，以及执行器和沙箱之间的套接字
+  get-cli-sandbox:
+
+networks:
+  # 只给 CLI 沙箱用：能访问外网和宿主机，但和后端、数据库、执行器不在一个网络里
+  cli: {}
